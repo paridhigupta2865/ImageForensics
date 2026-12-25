@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ImageForensics — Forgery &amp; Tamper Dashboard</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div>
+        <h1>ImageForensics</h1>
+        <p class="subtitle">Dual-Stream CNN (ResNet-18 + ELA &amp; 8&times;8 DCT)</p>
+      </div>
+      <form class="upload-bar" method="post" enctype="multipart/form-data">
+        <input type="file" name="image" id="image" accept="image/*" required>
+        <button type="submit">Analyze Image</button>
+      </form>
+    </header>
+
+    {% if error %}
+      <div class="alert">{{ error }}</div>
+    {% endif %}
+
+    {% if r %}
+      <div class="bento-top">
+        <!-- Left: Main Image Analysis Viewer -->
+        <section class="card viewer-card">
+          <div class="card-head">
+            <div>
+              <h2>Image Analysis</h2>
+              <span class="meta">{{ r.filename }} &middot; 224&times;224 px</span>
+            </div>
+            <span class="status-pill {{ r.verdict }}">&#9679; {{ r.verdict }}</span>
+          </div>
+
+          <div class="viewer-stage">
+            <img id="stage-img" src="data:image/png;base64,{{ r.overlay }}" alt="Forensic analysis view">
+          </div>
+
+          <div class="viewer-footer">
+            <div class="tab-group">
+              <button type="button" class="tab active" onclick="showView('overlay', this)">Overlay</button>
+              <button type="button" class="tab" onclick="showView('original', this)">Original</button>
+              <button type="button" class="tab" onclick="showView('heatmap', this)">Heatmap</button>
+            </div>
+            <a class="dl-btn" href="data:image/png;base64,{{ r.overlay }}" download="forensics_overlay.png">Download Result</a>
+          </div>
+        </section>
+
+        <!-- Right: Analysis Summary + Forensic Breakdown -->
+        <div class="side-stack">
+          <section class="card">
+            <div class="card-head">
+              <div>
+                <h2>Analysis Summary</h2>
+                <span class="meta green-text">&#9679; Completed &middot; {{ r.elapsed_ms }} ms</span>
+              </div>
+            </div>
+            <div class="stat-grid">
+              <div class="stat-tile">
+                <span class="stat-val {{ r.verdict }}">{{ r.verdict }}</span>
+                <span class="stat-lbl">Verdict</span>
+              </div>
+              <div class="stat-tile">
+                <span class="stat-val">{{ r.tamper_prob }}%</span>
+                <span class="stat-lbl">Tamper Score</span>
+              </div>
+              <div class="stat-tile">
+                <span class="stat-val">{{ r.confidence }}%</span>
+                <span class="stat-lbl">Confidence</span>
+              </div>
+              <div class="stat-tile">
+                <span class="stat-val">{{ r.elapsed_ms }} ms</span>
+                <span class="stat-lbl">Processing Time</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-head">
+              <h2>Forensic Breakdown</h2>
+              <span class="meta">50,176 px</span>
+            </div>
+            <ul class="breakdown-list">
+              <li>
+                <span class="dot rose"></span>
+                <span class="b-name">High Suspicion (&gt;0.5)</span>
+                <span class="b-count">{{ r.high_px }}</span>
+                <span class="b-pct">{{ r.high_pct }}%</span>
+              </li>
+              <li>
+                <span class="dot peach"></span>
+                <span class="b-name">Moderate (0.2&ndash;0.5)</span>
+                <span class="b-count">{{ r.mod_px }}</span>
+                <span class="b-pct">{{ r.mod_pct }}%</span>
+              </li>
+              <li>
+                <span class="dot sage"></span>
+                <span class="b-name">Authentic (&lt;0.2)</span>
+                <span class="b-count">{{ r.low_px }}</span>
+                <span class="b-pct">{{ r.low_pct }}%</span>
+              </li>
+              <li>
+                <span class="dot lavender"></span>
+                <span class="b-name">ResNet-18 Spatial</span>
+                <span class="b-count">512 ch</span>
+                <span class="b-pct">88.9%</span>
+              </li>
+              <li>
+                <span class="dot sky"></span>
+                <span class="b-name">ELA + DCT Forensic</span>
+                <span class="b-count">64 ch</span>
+                <span class="b-pct">11.1%</span>
+              </li>
+            </ul>
+          </section>
+        </div>
+      </div>
+
+      <!-- Bottom Row: 3 Metric & Chart Cards -->
+      <div class="bento-bottom">
+        <section class="card">
+          <div class="card-head">
+            <h2>Confidence Score</h2>
+          </div>
+          <div class="gauge-wrap">
+            <svg viewBox="0 0 120 90" class="gauge-svg">
+              <path d="M 20 78 A 40 40 0 1 1 100 78" fill="none" stroke="#EDE6DA" stroke-width="10" stroke-linecap="round"/>
+              <path d="M 20 78 A 40 40 0 1 1 100 78" fill="none" stroke="#B8A9C9" stroke-width="10" stroke-linecap="round"
+                    stroke-dasharray="188.5" stroke-dashoffset="{{ r.gauge_offset }}"/>
+              <text x="60" y="58" text-anchor="middle" class="gauge-num">{{ r.confidence }}%</text>
+              <text x="60" y="72" text-anchor="middle" class="gauge-sub">{{ r.conf_label }}</text>
+            </svg>
+          </div>
+          <div class="thresh-row">
+            <span>Decision Threshold</span>
+            <strong>50%</strong>
+          </div>
+          <div class="thresh-bar"><div class="thresh-fill" style="width: {{ r.conf_num }}%;"></div></div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2>Region Distribution</h2>
+            <span class="meta">224&times;224</span>
+          </div>
+          <div class="donut-row">
+            <svg viewBox="0 0 100 100" class="donut-svg">
+              <circle cx="50" cy="50" r="36" fill="none" stroke="#EDE6DA" stroke-width="12"/>
+              <circle cx="50" cy="50" r="36" fill="none" stroke="#84A98C" stroke-width="12"
+                      stroke-dasharray="{{ r.d_low }} 226.2" transform="rotate(-90 50 50)"/>
+              <circle cx="50" cy="50" r="36" fill="none" stroke="#F2CC8F" stroke-width="12"
+                      stroke-dasharray="{{ r.d_mod }} 226.2" stroke-dashoffset="{{ r.off_mod }}" transform="rotate(-90 50 50)"/>
+              <circle cx="50" cy="50" r="36" fill="none" stroke="#E5989B" stroke-width="12"
+                      stroke-dasharray="{{ r.d_high }} 226.2" stroke-dashoffset="{{ r.off_high }}" transform="rotate(-90 50 50)"/>
+              <text x="50" y="48" text-anchor="middle" class="donut-num">50.2k</text>
+              <text x="50" y="60" text-anchor="middle" class="donut-sub">Pixels</text>
+            </svg>
+            <ul class="donut-legend">
+              <li><span class="dot sage"></span>Authentic <strong>{{ r.low_pct }}%</strong></li>
+              <li><span class="dot peach"></span>Moderate <strong>{{ r.mod_pct }}%</strong></li>
+              <li><span class="dot rose"></span>Suspicious <strong>{{ r.high_pct }}%</strong></li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2>Model Performance</h2>
+            <span class="meta">6 Epochs</span>
+          </div>
+          <div class="kpi-strip">
+            <div><span class="kpi-l">Train Acc</span><strong>83.3%</strong></div>
+            <div><span class="kpi-l">Val Acc</span><strong>77.5%</strong></div>
+            <div><span class="kpi-l">Params</span><strong>12.04M</strong></div>
+            <div><span class="kpi-l">Channels</span><strong>576</strong></div>
+          </div>
+          <svg viewBox="0 0 260 95" class="trend-svg">
+            <line x1="28" y1="12" x2="250" y2="12" stroke="#EFE9DF" stroke-width="1"/>
+            <line x1="28" y1="36" x2="250" y2="36" stroke="#EFE9DF" stroke-width="1"/>
+            <line x1="28" y1="60" x2="250" y2="60" stroke="#EFE9DF" stroke-width="1"/>
+            <text x="22" y="15" text-anchor="end" class="ax">100%</text>
+            <text x="22" y="39" text-anchor="end" class="ax">75%</text>
+            <text x="22" y="63" text-anchor="end" class="ax">50%</text>
+            <!-- Train Acc: 71.7, 76.4, 81.7, 83.3, 80.6, 80.6 -->
+            <polyline fill="none" stroke="#B8A9C9" stroke-width="2.2" points="35,39 78,34 121,29 164,28 207,30 245,30"/>
+            <!-- Val Acc: 60.0, 50.0, 72.5, 77.5, 75.0, 52.5 -->
+            <polyline fill="none" stroke="#84A98C" stroke-width="2.2" points="35,50 78,60 121,38 164,33 207,36 245,57"/>
+            <!-- Val Loss scaled: 1.22, 1.40, 0.94, 0.77, 0.93, 1.02 -->
+            <polyline fill="none" stroke="#E5989B" stroke-width="2" stroke-dasharray="4 2" points="35,30 78,22 121,42 164,50 207,43 245,38"/>
+            <text x="35" y="78" class="ax">E1</text>
+            <text x="78" y="78" class="ax">E2</text>
+            <text x="121" y="78" class="ax">E3</text>
+            <text x="164" y="78" class="ax">E4</text>
+            <text x="207" y="78" class="ax">E5</text>
+            <text x="240" y="78" class="ax">E6</text>
+            <circle cx="50" cy="90" r="3" fill="#B8A9C9"/><text x="57" y="93" class="ax">Train Acc</text>
+            <circle cx="118" cy="90" r="3" fill="#84A98C"/><text x="125" y="93" class="ax">Val Acc</text>
+            <circle cx="180" cy="90" r="3" fill="#E5989B"/><text x="187" y="93" class="ax">Val Loss</text>
+          </svg>
+        </section>
+      </div>
+
+      <script>
+        const views = {
+          overlay: "data:image/png;base64,{{ r.overlay }}",
+          original: "data:image/png;base64,{{ r.original }}",
+          heatmap: "data:image/png;base64,{{ r.heatmap }}"
+        };
+        function showView(key, btn) {
+          document.getElementById("stage-img").src = views[key];
+          document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+        }
+      </script>
+    {% else %}
+      <section class="card empty-card">
+        <h2>Upload an image to begin forensic analysis</h2>
+        <p>The dual-stream CNN inspects RGB semantics alongside Error Level Analysis (ELA) and 8&times;8 DCT frequency residuals to predict authenticity and localize tampering.</p>
+      </section>
+    {% endif %}
+  </div>
+</body>
+</html>
